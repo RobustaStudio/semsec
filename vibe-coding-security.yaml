@@ -117,7 +117,7 @@ rules:
 
   - id: robusta-vibe-supabase-rls-bypass-sql
     patterns:
-      - pattern-regex: (?i)alter\s+table\s+\w+\s+disable\s+row\s+level\s+security
+      - pattern-regex: (?i)alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?[\w.\"]+\s+disable\s+row\s+level\s+security
     message: >
       SQL statement disabling Row Level Security on a table. This removes all
       access control policies and exposes the table to any authenticated or
@@ -161,12 +161,12 @@ rules:
 
   - id: robusta-vibe-supabase-rls-permissive-policy
     patterns:
-      - pattern-regex: (?i)create\s+policy\s+.*\s+using\s*\(\s*true\s*\)
+      - pattern-regex: (?i)create\s+policy\s[^;]*?\s(?:using|with\s+check)\s*\(\s*true\s*\)
     message: >
-      Supabase RLS policy with 'USING (true)' grants access to ALL rows for
-      this operation. This effectively disables RLS for the table. Use
-      'USING (auth.uid() = user_id)' or similar conditions to restrict access
-      to the row owner.
+      Supabase RLS policy with 'USING (true)' or 'WITH CHECK (true)' grants
+      access to ALL rows for this operation. This effectively disables RLS for
+      the table. Use 'USING (auth.uid() = user_id)' or similar conditions to
+      restrict access to the row owner.
     metadata:
       cwe: ["CWE-862"]
       owasp: ["A01:2021 Broken Access Control"]
@@ -324,7 +324,7 @@ rules:
 
   - id: robusta-vibe-firebase-rules-open-read
     patterns:
-      - pattern-regex: (?i)allow\s+read\s*:\s*if\s+true\s*;
+      - pattern-regex: (?i)allow\s+(?:\w+\s*,\s*)*read\s*(?:,\s*\w+\s*)*(?::\s*if\s+true\s*)?;
     paths:
       include:
         - "**/firestore.rules"
@@ -347,7 +347,7 @@ rules:
 
   - id: robusta-vibe-firebase-rules-open-write
     patterns:
-      - pattern-regex: (?i)allow\s+(?:write|create|update|delete)\s*:\s*if\s+true\s*;
+      - pattern-regex: (?i)allow\s+(?:\w+\s*,\s*)*(?:write|create|update|delete)\s*(?:,\s*\w+\s*)*(?::\s*if\s+true\s*)?;
     paths:
       include:
         - "**/firestore.rules"
