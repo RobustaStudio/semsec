@@ -273,8 +273,24 @@ rules:
     pattern-sanitizers:
       - patterns:
           - pattern-either:
-              - pattern: urllib.parse.urlparse(...)
-              - pattern: ipaddress.ip_address(...)
+              - pattern-inside: |
+                  $U = urllib.parse.urlparse($RAW, ...)
+                  ...
+                  if <... $U.$HOST ...>:
+                      ...
+                  ...
+              - pattern-inside: |
+                  $U = urllib.parse.urlparse($RAW, ...).$HOST
+                  ...
+                  if <... $U ...>:
+                      ...
+                  ...
+          - metavariable-regex:
+              metavariable: $HOST
+              regex: ^(hostname|netloc)$
+          - pattern-either:
+              - pattern: $U
+              - pattern: $RAW
 
   # -- CWE-22 | Path Traversal -----------------------------------------------
 
@@ -344,7 +360,14 @@ rules:
           - pattern-either:
               - pattern: os.path.basename(...)
               - pattern: secure_filename(...)
-              - pattern: os.path.realpath(...)
+      - patterns:
+          - pattern-inside: |
+              $P = os.path.realpath(...)
+              ...
+              if <... $P.startswith(...) ...>:
+                  ...
+              ...
+          - pattern: $P
 
   # -- CWE-1336 | Server-Side Template Injection ------------------------------
 
