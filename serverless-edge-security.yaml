@@ -49,7 +49,7 @@ rules:
 
   - id: robusta-vibe-lambda-url-auth-none
     patterns:
-      - pattern-regex: (?i)AuthorizationType\s*:\s*['"]?NONE['"]?
+      - pattern-regex: (?i)\b(?:AuthType|AuthorizationType)\s*:\s*(?:[\w.]*FunctionUrlAuthType\.)?['"]?NONE\b['"]?
     paths:
       include:
         - "**/template.yaml"
@@ -59,9 +59,9 @@ rules:
         - "**/*stack*"
         - "**/*cdk*"
     message: >
-      AWS Lambda Function URL with AuthorizationType NONE. Anyone on the
-      internet can invoke this function without authentication. Set
-      AuthorizationType to AWS_IAM and use IAM policies or Lambda authorizers
+      AWS Lambda Function URL or API method with auth type NONE. Anyone on the
+      internet can invoke this function without authentication. Set the
+      auth type to AWS_IAM and use IAM policies or Lambda authorizers
       to control access.
     metadata:
       cwe: ["CWE-862"]
