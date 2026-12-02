@@ -133,8 +133,17 @@ rules:
       - patterns:
           - pattern-either:
               - pattern: basename(...)
-              - pattern: realpath(...)
               - pattern: in_array(...)
+      - patterns:
+          - pattern-inside: |
+              $P = realpath(...);
+              ...
+              if (<... $CHECK($P, ...) ...>) { ... }
+              ...
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: ^(strpos|strncmp|str_starts_with)$
+          - pattern: $P
 
   # -- CWE-502 | Insecure Deserialization -------------------------------------
 
@@ -248,10 +257,14 @@ rules:
               - pattern: wp_remote_post($URL, ...)
           - focus-metavariable: $URL
     pattern-sanitizers:
+      - pattern: wp_http_validate_url(...)
       - patterns:
-          - pattern-either:
-              - pattern: filter_var(..., FILTER_VALIDATE_URL)
-              - pattern: wp_http_validate_url(...)
+          - pattern-inside: |
+              $HOST = parse_url($U, PHP_URL_HOST);
+              ...
+              if (<... $HOST ...>) { ... }
+              ...
+          - pattern: $U
 
   # PHP-specific: extract() on superglobals — the CVE-2023-5815 root cause
   # extract($_POST) overwrites local vars → control flow hijack

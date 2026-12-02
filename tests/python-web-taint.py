@@ -1,5 +1,7 @@
+import ipaddress
 import os
 import subprocess
+import urllib.parse
 import requests
 from fastapi import APIRouter, Depends, FastAPI
 from flask import Flask, send_file
@@ -45,3 +47,47 @@ async def user(uid: int, db=Depends(get_db)):
 def job(cmd):
     # ok: robusta-py-cmdi-taint
     os.system(cmd)
+
+
+def fetch_parsed(request):
+    u = urllib.parse.urlparse(request.GET.get("u")).geturl()
+    # ruleid: robusta-py-ssrf-taint
+    return requests.get(u)
+
+
+def fetch_ip(request):
+    ip = ipaddress.ip_address(request.GET.get("ip"))
+    # ruleid: robusta-py-ssrf-taint
+    return requests.get(f"http://{ip}/")
+
+
+def fetch_checked(request):
+    u = request.GET.get("u")
+    parsed = urllib.parse.urlparse(u)
+    if parsed.hostname not in ALLOWED:
+        raise PermissionDenied
+    # ok: robusta-py-ssrf-taint
+    return requests.get(u)
+
+
+def read_realpath(request):
+    p = os.path.realpath(request.GET.get("p"))
+    # ruleid: robusta-py-pathtraver-taint
+    return open(p)
+
+
+def read_checked(request):
+    p = os.path.realpath(request.GET.get("p"))
+    if not p.startswith("/data/"):
+        raise PermissionDenied
+    # ok: robusta-py-pathtraver-taint
+    return open(p)
+
+
+def fetch_host_checked(request):
+    u = request.GET.get("u")
+    host = urllib.parse.urlparse(u).hostname
+    if host not in ALLOWED:
+        raise PermissionDenied
+    # ok: robusta-py-ssrf-taint
+    return requests.get(u)
