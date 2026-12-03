@@ -288,9 +288,12 @@ rules:
 
   - id: robusta-vibe-drizzle-delete-no-where
     patterns:
-      - pattern: $DB.delete($TABLE)
-      - pattern-not-inside: |
-          $DB.delete($TABLE).where(...)
+      - pattern-either:
+          - pattern: await $DB.delete($TABLE)
+          - pattern: $DB.delete($TABLE).returning(...)
+      - pattern-not: await $DB.delete({...})
+      - pattern-not: await $DB.delete("...")
+      - pattern-not: await $DB.delete(`...`)
     message: >
       Drizzle delete() without a .where() clause deletes ALL rows in the
       table. Always chain .where() to scope the deletion:
