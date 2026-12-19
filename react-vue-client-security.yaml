@@ -145,11 +145,15 @@ rules:
           - pattern: eval($CODE)
           - pattern: new Function($CODE)
           - pattern: new Function(..., $CODE)
-          - pattern: setTimeout($CODE, ...)
-          - pattern: setInterval($CODE, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern: $TIMER("..." + $CODE, ...)
+                  - pattern: $TIMER($CODE + "...", ...)
+                  - pattern: $TIMER(`...${$CODE}...`, ...)
+              - metavariable-regex:
+                  metavariable: $TIMER
+                  regex: ^(setTimeout|setInterval)$
       - pattern-not: eval("...")
-      - pattern-not: setTimeout("...", ...)
-      - pattern-not: setInterval("...", ...)
     message: >
       eval() or Function() with dynamic input enables arbitrary code
       execution. If the input comes from users, URLs, or APIs, this is a
