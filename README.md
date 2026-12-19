@@ -42,19 +42,19 @@ Most static analysis tools bury you in noise. SemSec takes a different approach:
 git clone https://github.com/RobustaStudio/semsec.git
 
 # Scan your project with everything
-semgrep --config semsec/ /path/to/your/project
+semgrep --config semsec/rules/ /path/to/your/project
 
 # Vibe coding audit — Supabase RLS, Next.js auth, Firebase rules
-semgrep --config semsec/vibe-coding-security.yaml .
+semgrep --config semsec/rules/vibe-coding-security.yaml .
 
 # Secrets only — find leaked keys in 30 seconds
-semgrep --config semsec/hardcoded-secrets.yaml .
+semgrep --config semsec/rules/hardcoded-secrets.yaml .
 
 # Web vulnerabilities only — Python
-semgrep --config semsec/python-web-taint.yaml .
+semgrep --config semsec/rules/python-web-taint.yaml .
 
 # CI-ready SARIF output
-semgrep --config semsec/ --sarif -o results.sarif .
+semgrep --config semsec/rules/ --sarif -o results.sarif .
 ```
 
 ---
@@ -242,7 +242,7 @@ jobs:
         run: |
           pip install semgrep
           git clone https://github.com/RobustaStudio/semsec.git /tmp/semsec
-          semgrep --config /tmp/semsec/ --sarif -o results.sarif .
+          semgrep --config /tmp/semsec/rules/ --sarif -o results.sarif .
       - name: Upload Results
         uses: github/codeql-action/upload-sarif@v3
         if: always()
@@ -257,7 +257,7 @@ semsec:
   image: semgrep/semgrep
   script:
     - git clone https://github.com/RobustaStudio/semsec.git /tmp/semsec
-    - semgrep --config /tmp/semsec/ --sarif -o gl-sast-report.sarif .
+    - semgrep --config /tmp/semsec/rules/ --sarif -o gl-sast-report.sarif .
   artifacts:
     reports:
       sast: gl-sast-report.sarif
@@ -267,34 +267,36 @@ semsec:
 
 ```yaml
 repos:
-  - repo: https://github.com/returntocorp/semgrep
-    rev: v1.100.0
+  - repo: https://github.com/semgrep/pre-commit
+    rev: v1.190.0
     hooks:
       - id: semgrep
         args:
           - --error
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/auth-access-control.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/crypto-secrets.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/hardcoded-secrets.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/java-web-taint.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/javascript-web-taint.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/orm-security.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/php-web-taint.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/python-web-taint.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/react-vue-client-security.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/serverless-edge-security.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/trpc-graphql-security.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/vibe-coding-security.yaml
-          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/webhook-security.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/auth-access-control.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/crypto-secrets.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/hardcoded-secrets.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/java-web-taint.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/javascript-web-taint.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/orm-security.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/php-web-taint.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/python-web-taint.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/react-vue-client-security.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/serverless-edge-security.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/trpc-graphql-security.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/vibe-coding-security.yaml
+          - --config=https://raw.githubusercontent.com/RobustaStudio/semsec/main/rules/webhook-security.yaml
 ```
 
 Semgrep can't load a whole GitHub repo from its URL (it loads 0 rules and passes), so point at each rule file. Replace `main` with a commit SHA to pin the rules.
+
+Use `semgrep/pre-commit`, not the `semgrep/semgrep` (formerly `returntocorp/semgrep`) source repo: pre-commit clones the hook repo, and checking out the full Semgrep monorepo can fail, for example on Windows with `untracked working tree files would be overwritten by checkout`. If you saw that error, run `pre-commit clean` (or `prek cache clean`) after switching.
 
 ### Docker
 
 ```bash
 docker run --rm -v "${PWD}:/src" -v "/path/to/semsec:/semsec:ro" semgrep/semgrep \
-  semgrep --config /semsec/ /src
+  semgrep --config /semsec/rules/ /src
 ```
 
 ---
@@ -327,19 +329,22 @@ If the data is sanitized (parameterized query, escaping function, type cast), no
 
 ```
 semsec/
-├── python-web-taint.yaml        # 10 rules — Django, Flask, FastAPI
-├── javascript-web-taint.yaml    #  8 rules — Express, Node.js
-├── java-web-taint.yaml          #  7 rules — Spring Boot, Servlet
-├── php-web-taint.yaml           #  7 rules — Laravel, WordPress
-├── auth-access-control.yaml     #  8 rules — Auth, IDOR, CSRF
-├── crypto-secrets.yaml          #  7 rules — Weak crypto, PRNG
-├── hardcoded-secrets.yaml       # 99 rules — 75 providers
-├── vibe-coding-security.yaml    # 35 rules — Supabase, Next.js, Firebase, Stripe
-├── react-vue-client-security.yaml # 20 rules — XSS, eval, postMessage, token storage
-├── orm-security.yaml            # 17 rules — Prisma, Drizzle, Mongoose
-├── serverless-edge-security.yaml # 15 rules — Workers, Lambda, Edge, Deno
-├── webhook-security.yaml        # 16 rules — Clerk, GitHub, Shopify, Slack, +8 more
-├── trpc-graphql-security.yaml   # 13 rules — tRPC, GraphQL, Apollo
+├── rules/
+│   ├── python-web-taint.yaml        # 10 rules — Django, Flask, FastAPI
+│   ├── javascript-web-taint.yaml    #  8 rules — Express, Node.js
+│   ├── java-web-taint.yaml          #  7 rules — Spring Boot, Servlet
+│   ├── php-web-taint.yaml           #  7 rules — Laravel, WordPress
+│   ├── php-dom-uaf.yaml             #  PHP DOM DOMDocumentType use-after-free
+│   ├── auth-access-control.yaml     #  8 rules — Auth, IDOR, CSRF
+│   ├── crypto-secrets.yaml          #  7 rules — Weak crypto, PRNG
+│   ├── hardcoded-secrets.yaml       # 99 rules — 75 providers
+│   ├── vibe-coding-security.yaml    # 35 rules — Supabase, Next.js, Firebase, Stripe
+│   ├── react-vue-client-security.yaml # 20 rules — XSS, eval, postMessage, token storage
+│   ├── orm-security.yaml            # 17 rules — Prisma, Drizzle, Mongoose
+│   ├── serverless-edge-security.yaml # 15 rules — Workers, Lambda, Edge, Deno
+│   ├── webhook-security.yaml        # 16 rules — Clerk, GitHub, Shopify, Slack, +8 more
+│   └── trpc-graphql-security.yaml   # 13 rules — tRPC, GraphQL, Apollo
+├── tests/                       # semgrep --test cases, one file per rules file
 ├── banner.jpeg
 ├── LICENSE                      # MIT
 └── README.md
@@ -357,7 +362,7 @@ Found a false positive? Missing a provider? Have a CVE pattern we should add?
 All rules must pass `semgrep --validate` before merge. Add a `# ruleid:` and an `# ok:` case for your rule to `tests/<rules-file>.<ext>` and run:
 
 ```bash
-semgrep --test --config crypto-secrets.yaml tests/crypto-secrets.py
+semgrep --test --config rules/crypto-secrets.yaml tests/crypto-secrets.py
 ```
 
 ---

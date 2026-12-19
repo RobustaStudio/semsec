@@ -16,14 +16,16 @@ jobs:
       - run: pip install semgrep
       - name: Validate
         run: |
-          for f in *.yaml; do
+          for f in rules/*.yaml; do
             semgrep --validate --metrics=off --config "$f"
           done
+      - name: Load the whole ruleset (as in the Quick Start)
+        run: semgrep --validate --metrics=off --config rules/
       - name: Test
         run: |
           rc=0
           for t in tests/*; do
-            rules="$(basename "${t%.*}").yaml"
+            rules="rules/$(basename "${t%.*}").yaml"
             echo "== $t -> $rules"
             semgrep --test --metrics=off --config "$rules" "$t" || rc=1
           done
