@@ -129,12 +129,35 @@ rules:
               - pattern: require($PATH)
               - pattern: require_once($PATH)
           - focus-metavariable: $PATH
+    # realpath() resolves "../" but the result can be anywhere on disk; only
+    # an allowlist or a prefix check after resolving confines it.
     pattern-sanitizers:
+      - pattern: basename(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: in_array($P, ...)
+              - pattern: str_starts_with($P, ...)
+              - pattern: strpos($P, ...) === 0
+          - focus-metavariable: $P
+      # A named allowlist check (is_safe_url, assertAllowedHost, isSafePath, ...)
+      # cleans its result, and its argument once it has been called.
       - patterns:
           - pattern-either:
-              - pattern: basename(...)
-              - pattern: realpath(...)
-              - pattern: in_array(...)
+              - pattern-inside: $F(..., $CHECK(...), ...)
+              - pattern-inside: $V = $CHECK(...)
+          - pattern-not-inside: "!$CHECK(...)"
+          - pattern: $CHECK(...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(?:(?:is|assert|ensure|check|require)_?)?(?:safe|allowed|allowlisted|whitelisted|trusted)_?(?:path|file|filename|template)$
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK($X, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(?:(?:is|assert|ensure|check|require)_?)?(?:safe|allowed|allowlisted|whitelisted|trusted)_?(?:path|file|filename|template)$
+          - focus-metavariable: $X
 
   # -- CWE-502 | Insecure Deserialization -------------------------------------
 
@@ -247,11 +270,38 @@ rules:
               - pattern: wp_remote_get($URL, ...)
               - pattern: wp_remote_post($URL, ...)
           - focus-metavariable: $URL
+    # filter_var(..., FILTER_VALIDATE_URL) only checks the URL syntax: it
+    # accepts http://169.254.169.254/ and http://localhost/, so it is not a
+    # sanitizer. wp_http_validate_url() rejects local and private hosts.
     pattern-sanitizers:
       - patterns:
           - pattern-either:
-              - pattern: filter_var(..., FILTER_VALIDATE_URL)
-              - pattern: wp_http_validate_url(...)
+              - pattern-inside: $F(..., wp_http_validate_url(...), ...)
+              - pattern-inside: $V = wp_http_validate_url(...)
+          - pattern-not-inside: "!wp_http_validate_url(...)"
+          - pattern: wp_http_validate_url(...)
+      - by-side-effect: true
+        patterns:
+          - pattern: wp_http_validate_url($X)
+          - focus-metavariable: $X
+      # A named allowlist check (is_safe_url, assertAllowedHost, isSafePath, ...)
+      # cleans its result, and its argument once it has been called.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $F(..., $CHECK(...), ...)
+              - pattern-inside: $V = $CHECK(...)
+          - pattern-not-inside: "!$CHECK(...)"
+          - pattern: $CHECK(...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(?:(?:is|assert|ensure|check|require)_?)?(?:safe|allowed|allowlisted|whitelisted|trusted)_?(?:url|host|hostname|origin|domain)$
+      - by-side-effect: true
+        patterns:
+          - pattern: $CHECK($X, ...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(?:(?:is|assert|ensure|check|require)_?)?(?:safe|allowed|allowlisted|whitelisted|trusted)_?(?:url|host|hostname|origin|domain)$
+          - focus-metavariable: $X
 
   # PHP-specific: extract() on superglobals — the CVE-2023-5815 root cause
   # extract($_POST) overwrites local vars → control flow hijack
