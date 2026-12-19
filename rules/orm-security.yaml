@@ -288,9 +288,24 @@ rules:
 
   - id: robusta-vibe-drizzle-delete-no-where
     patterns:
-      - pattern: $DB.delete($TABLE)
-      - pattern-not-inside: |
-          $DB.delete($TABLE).where(...)
+      # A Drizzle delete only runs when it is awaited or executed, and a chained
+      # .where(...) changes the receiver of await/.returning(), so these forms
+      # never match a scoped delete.
+      - pattern-either:
+          - pattern: await $DB.delete($TABLE)
+          - pattern: $DB.delete($TABLE).returning(...)
+          - pattern: $DB.delete($TABLE).execute(...)
+          - pattern: $DB.delete($TABLE).run(...)
+          - pattern: $DB.delete($TABLE).all(...)
+      # Drizzle takes a table object: not Prisma's { where }, a string key, etc.
+      - metavariable-regex:
+          metavariable: $TABLE
+          regex: ^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$
+      # Only database / transaction handles (db, tx, trx, this.db, ctx.db,
+      # drizzleDb, ...): not Map/Set/Cache/KV/Redis/Prisma-model receivers.
+      - metavariable-regex:
+          metavariable: $DB
+          regex: ^(?:[\w$]+\.)*(?:db|tx|trx|database|drizzle|[\w$]*(?:Db|DB|Tx|Database))$
     message: >
       Drizzle delete() without a .where() clause deletes ALL rows in the
       table. Always chain .where() to scope the deletion:
