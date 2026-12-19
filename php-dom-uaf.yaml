@@ -1,0 +1,176 @@
+# ============================================================================
+# Robusta Studio - PHP DOM Extension Use-After-Free Rules
+# Copyright (c) 2026 Robusta Studio. All rights reserved.
+#
+# Detects the DOMDocumentType UAF (use-after-free) vulnerability class in
+# PHP's legacy DOM extension (ext/dom). Covers both confirmed RCE triggers
+# discovered in PHP 8.5.x / 8.6.x and defence-in-depth advisory patterns.
+#
+# Root causes:
+#   - dom_node_check_legacy_insertion_validity() (ext/dom/node.c:886-928)
+#     does not reject XML_DTD_NODE when the parent is not a DOMDocument.
+#   - dom_is_pre_insert_valid_without_step_1 (ext/dom/parentnode/tree.c:260-345)
+#     skips the XML_DTD_NODE check for legacy DOMDocument objects.
+#   - dom_insert_node_list_unchecked() does not clear old_doc->intSubset
+#     when a DTD is adopted into a new document (parentnode/tree.c:531-578).
+#
+# Exploit chain (demonstrated, PHP 8.6.1 release, 55-80% reliability):
+#   appendChild(doctype under element) → adoptNode(element) →
+#   d1->intSubset dangling → 128-byte xmlDtd freed → heap reclaim →
+#   ns_hook callback → system("…") — arbitrary code execution.
+#
+# Affected: PHP 8.5.x, 8.6.x (confirmed); PHP 8.6.2-dev HEAD (confirmed)
+# CVE: pending assignment
+#
+# Usage: semgrep --config php-dom-uaf.yaml /path/to/project
+# ============================================================================
+
+rules:
+
+  # -- CWE-416 | DOM DTD inserted under non-document element (direct) ---------
+
+  - id: robusta-php-dom-dtd-inserted-under-element
+    message: >
+      DOMDocumentType (->doctype) is being inserted under a non-document node
+      via a legacy DOM mutation API (appendChild / insertBefore / replaceChild /
+      append). PHP's legacy DOM validator (dom_node_check_legacy_insertion_validity,
+      ext/dom/node.c:886-928) does not reject XML_DTD_NODE when the parent is
+      not a DOMDocument, unlike the modern DOM path (node.c:1164-1168) which
+      blocks this correctly. If the element is later passed to adoptNode() on
+      a second DOMDocument, the source document's intSubset pointer becomes
+      dangling (use-after-free). This exact sequence has been weaponised to
+      achieve arbitrary code execution on PHP 8.5.x and 8.6.x (55-80%
+      reliability on stock release builds). Remove the doctype insertion, or
+      ensure the parent is always the DOMDocument itself.
+    metadata:
+      cwe: ["CWE-416"]
+      owasp: ["A03:2021 Injection"]
+      confidence: HIGH
+      impact: CRITICAL
+      author: Robusta Studio
+      license: "MIT - Copyright (c) 2026 Robusta Studio. For the open-source community."
+      references:
+        - https://www.php.net/manual/en/book.dom.php
+    severity: ERROR
+    languages: [php]
+    patterns:
+      - pattern-either:
+          - pattern: $ELEM->appendChild($DOC->doctype)
+          - pattern: $ELEM->insertBefore($DOC->doctype, ...)
+          - pattern: $ELEM->replaceChild($DOC->doctype, ...)
+          - pattern: $ELEM->append($DOC->doctype)
+      # Safe: re-inserting the doctype directly under its owning DOMDocument
+      - pattern-not: $DOC->appendChild($DOC->doctype)
+      - pattern-not: $DOC->insertBefore($DOC->doctype, ...)
+      - pattern-not: $DOC->replaceChild($DOC->doctype, ...)
+      - pattern-not: $DOC->append($DOC->doctype)
+
+  # -- CWE-416 | Cloned DTD flows into append() — cyclic list UAF -------------
+
+  - id: robusta-php-dom-dtd-clone-to-append-taint
+    message: >
+      A cloned DOMDocumentType flows into an ->append() call. DOMDocumentFragment::
+      append() (and DOMElement::append()) bypass the XML_DTD_NODE parent check in
+      legacy DOM (dom_is_pre_insert_valid_without_step_1, parentnode/tree.c:260-345,
+      gated by php_dom_follow_spec_doc_ref). Appending the same clone twice creates
+      a cyclic xmlNode linked list, causing a heap-use-after-free during PHP shutdown
+      teardown (confirmed on PHP 8.5.x / 8.6.x via ASAN: heap-use-after-free READ
+      size 8 in php_libxml_node_free_list, libxml.c:329). Use separate cloneNode()
+      calls per append, or do not append doctype clones to fragments or elements.
+    metadata:
+      cwe: ["CWE-416"]
+      confidence: HIGH
+      impact: HIGH
+      author: Robusta Studio
+      license: "MIT - Copyright (c) 2026 Robusta Studio. For the open-source community."
+      references:
+        - https://www.php.net/manual/en/book.dom.php
+    severity: ERROR
+    languages: [php]
+    mode: taint
+    pattern-sources:
+      - pattern: $DOC->doctype->cloneNode(...)
+    pattern-sinks:
+      - pattern: $NODE->append(...)
+
+  # -- CWE-416 | Aliased DTD (via variable) flows into insertion API ----------
+
+  - id: robusta-php-dom-dtd-aliased-to-insertion-taint
+    message: >
+      A DOMDocumentType retrieved from $DOC->doctype is passed — possibly via an
+      intermediate variable — to a legacy DOM insertion API. PHP's legacy DOM
+      validator (dom_node_check_legacy_insertion_validity, ext/dom/node.c:886-928)
+      does not reject XML_DTD_NODE parents that are not DOMDocument. If the
+      receiving element is later adopted by a second DOMDocument via adoptNode(),
+      the source document's intSubset pointer becomes dangling (use-after-free),
+      exploitable for arbitrary code execution on PHP 8.5.x / 8.6.x. This taint
+      rule catches aliased paths (e.g. $dt = $doc->doctype; $elem->appendChild($dt))
+      that the syntactic rule robusta-php-dom-dtd-inserted-under-element cannot reach.
+    metadata:
+      cwe: ["CWE-416"]
+      confidence: MEDIUM
+      impact: CRITICAL
+      author: Robusta Studio
+      license: "MIT - Copyright (c) 2026 Robusta Studio. For the open-source community."
+      references:
+        - https://www.php.net/manual/en/book.dom.php
+    severity: ERROR
+    languages: [php]
+    mode: taint
+    pattern-sources:
+      - pattern: $DOC->doctype
+    pattern-sinks:
+      - pattern: $ELEM->appendChild(...)
+      - pattern: $ELEM->insertBefore(...)
+      - pattern: $ELEM->replaceChild(...)
+      - pattern: $ELEM->append(...)
+
+  # -- CWE-416 | Inline cloned DTD appended without variable ------------------
+
+  - id: robusta-php-dom-dtd-inline-clone-append
+    message: >
+      A DOMDocumentType clone created inline via cloneNode() is passed directly
+      to append(). DOMDocumentFragment::append() and DOMElement::append() bypass
+      the XML_DTD_NODE parent guard for legacy DOMDocument objects (PHP 8.5.x /
+      8.6.x). Appending the result more than once triggers a heap-use-after-free.
+      Do not append doctype clones to fragments or elements.
+    metadata:
+      cwe: ["CWE-416"]
+      confidence: MEDIUM
+      impact: HIGH
+      author: Robusta Studio
+      license: "MIT - Copyright (c) 2026 Robusta Studio. For the open-source community."
+      references:
+        - https://www.php.net/manual/en/book.dom.php
+    severity: WARNING
+    languages: [php]
+    pattern: $NODE->append($DOC->doctype->cloneNode(...))
+
+  # -- CWE-416 | adoptNode() audit — intSubset divergence advisory ------------
+
+  - id: robusta-php-dom-adopt-node-doctype-audit
+    message: >
+      adoptNode() is called in a scope that also accesses ->doctype. If a
+      DOMDocumentType was inserted under a non-document element before this
+      adoptNode() call (see robusta-php-dom-dtd-inserted-under-element), the
+      source document's intSubset pointer becomes dangling (use-after-free),
+      exploitable for RCE on PHP 8.5.x / 8.6.x (ext/dom/parentnode/tree.c:531-578).
+      Semgrep's taint engine cannot track DOM tree state side-effects across
+      appendChild→adoptNode; this advisory rule flags the adoptNode call site
+      for manual review. Confirm that no doctype node is re-parented under an
+      element anywhere in this code path before the adoption.
+    metadata:
+      cwe: ["CWE-416"]
+      confidence: LOW
+      impact: CRITICAL
+      author: Robusta Studio
+      license: "MIT - Copyright (c) 2026 Robusta Studio. For the open-source community."
+      references:
+        - https://www.php.net/manual/en/class.domdocument.php
+    severity: INFO
+    languages: [php]
+    patterns:
+      - pattern: $OTHER_DOC->adoptNode($ELEM)
+      - pattern-inside: |
+          $DOC->doctype;
+          ...
