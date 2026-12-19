@@ -1,0 +1,25 @@
+Resources:
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionUrlConfig:
+        # ruleid: robusta-vibe-lambda-url-auth-none
+        AuthType: NONE
+  ApiFunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      # ruleid: robusta-vibe-lambda-url-auth-none
+      AuthType: "NONE"
+  PrivateUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      # ok: robusta-vibe-lambda-url-auth-none
+      AuthType: AWS_IAM
+  ApiMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      # ok: robusta-vibe-lambda-url-auth-none
+      AuthorizationType: NONE
+# CDK
+# ruleid: robusta-vibe-lambda-url-auth-none
+fn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE })
