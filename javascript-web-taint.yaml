@@ -190,8 +190,27 @@ rules:
     pattern-sanitizers:
       - patterns:
           - pattern-either:
-              - pattern: new URL(...)
-              - pattern: url.parse(...)
+              - pattern-inside: |
+                  $U = new URL($RAW, ...);
+                  ...
+                  if (<... $U.$HOST ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  $U = url.parse($RAW, ...);
+                  ...
+                  if (<... $U.$HOST ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  $U = new URL($RAW, ...).$HOST;
+                  ...
+                  if (<... $U ...>) { ... }
+                  ...
+          - metavariable-regex:
+              metavariable: $HOST
+              regex: ^(host|hostname|origin)$
+          - pattern-either:
+              - pattern: $U
+              - pattern: $RAW
 
   # -- CWE-1321 | Prototype Pollution ----------------------------------------
 
@@ -339,8 +358,14 @@ rules:
               - pattern: res.download($PATH, ...)
           - focus-metavariable: $PATH
     pattern-sanitizers:
+      - pattern: path.basename(...)
       - patterns:
-          - pattern-either:
-              - pattern: path.basename(...)
-              - pattern: path.normalize(...)
-              - pattern: path.resolve(...)
+          - pattern-inside: |
+              $P = path.$FUNC(...);
+              ...
+              if (<... $P.startsWith(...) ...>) { ... }
+              ...
+          - metavariable-regex:
+              metavariable: $FUNC
+              regex: ^(resolve|normalize|join)$
+          - pattern: $P
