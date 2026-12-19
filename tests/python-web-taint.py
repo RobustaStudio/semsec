@@ -45,3 +45,46 @@ async def user(uid: int, db=Depends(get_db)):
 def job(cmd):
     # ok: robusta-py-cmdi-taint
     os.system(cmd)
+
+
+# Parsing / resolving is not sanitizing (issue #11)
+@router.get("/proxy")
+async def proxy(url: str):
+    # ruleid: robusta-py-ssrf-taint
+    return requests.get(urllib.parse.urlparse(url).geturl()).text
+
+
+@router.get("/proxy-ip")
+async def proxy_ip(host: str):
+    ipaddress.ip_address(host)
+    # ruleid: robusta-py-ssrf-taint
+    return requests.get("http://" + host).text
+
+
+@router.get("/proxy-checked")
+async def proxy_checked(url: str):
+    if not is_allowed_url(url):
+        raise HTTPException(400)
+    # ok: robusta-py-ssrf-taint
+    return requests.get(url).text
+
+
+@router.get("/real")
+async def real(path: str):
+    # ruleid: robusta-py-pathtraver-taint
+    return open(os.path.realpath("/data/" + path)).read()
+
+
+@router.get("/real-checked")
+async def real_checked(path: str):
+    full = os.path.realpath("/data/" + path)
+    if not full.startswith("/data/"):
+        raise HTTPException(400)
+    # ok: robusta-py-pathtraver-taint
+    return open(full).read()
+
+
+@router.get("/base")
+async def base(path: str):
+    # ok: robusta-py-pathtraver-taint
+    return open(os.path.join("/data", os.path.basename(path))).read()

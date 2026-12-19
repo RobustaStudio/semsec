@@ -145,8 +145,19 @@ rules:
           - pattern: eval($CODE)
           - pattern: new Function($CODE)
           - pattern: new Function(..., $CODE)
-          - pattern: setTimeout($CODE, ...)
-          - pattern: setInterval($CODE, ...)
+          # Timers only evaluate code when given a string. A function,
+          # arrow or callback name is the normal, safe use.
+          - patterns:
+              - pattern-either:
+                  - pattern: setTimeout($CODE, ...)
+                  - pattern: setInterval($CODE, ...)
+                  - pattern: window.setTimeout($CODE, ...)
+                  - pattern: window.setInterval($CODE, ...)
+              - pattern-either:
+                  - pattern: $F($A + $B, ...)
+                  - pattern: $F(`...`, ...)
+                  - pattern: $O.$F($A + $B, ...)
+                  - pattern: $O.$F(`...`, ...)
       - pattern-not: eval("...")
       - pattern-not: setTimeout("...", ...)
       - pattern-not: setInterval("...", ...)
